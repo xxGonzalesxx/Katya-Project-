@@ -35,6 +35,8 @@ Markdown
         │
         ▼  JDBC / JPA
 [ PostgreSQL (Docker: katya-postgres) ]
+```
+
 Бэкенд (src/main/java/superchack)
 config/ — конфигурация приложения (в том числе бин BCryptPasswordEncoder для безопасного хэширования паролей).
 
@@ -70,13 +72,16 @@ pom.xml — сборка на Maven, Java 25, Spring Boot (spring-boot-starter-w
 
 docker-compose.yml — сервис postgres (postgres:18.7, контейнер katya-postgres, база katya, порт 5432) с именованным томом katya_diplom для сохранения данных.
 
-Быстрый старт (локальная разработка)
-Запустите базу данных PostgreSQL:
+## Быстрый старт (локальная разработка)
 
-Bash
+Запустите PostgreSQL и приложение из каталога проекта.
+
+```bash
 docker compose up -d
-Проверьте параметры подключения к БД в конфигурационных файлах (src/main/resources/application.yml и src/main/resources/db-settings/database.yml).
+docker compose exec -T postgres pg_isready -U postgres -d katya
+mvn spring-boot:run
+```
 
-Соберите и запустите приложение через Maven / IDE (Main.java).
+Дождитесь, пока PostgreSQL начнёт принимать подключения, перед выполнением команды Maven. При старте Spring Boot выполняет `schema.sql`, создавая отсутствующие таблицы, а Hibernate проверяет их соответствие JPA-моделям. Параметры подключения заданы в `src/main/resources/db-settings/database.yml`.
 
-Откройте в браузере: http://localhost:8080 (или порт, заданный в настройках Spring Boot).
+Откройте `http://localhost:8080`.
