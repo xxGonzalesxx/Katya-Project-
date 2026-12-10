@@ -23,6 +23,9 @@ public class SecurityConfig {
     SecurityFilterChain web(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(access -> access
                         .requestMatchers(HttpMethod.GET, "/api/news", "/api/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/registration", "/api/registration/confirm").permitAll()
+                        .requestMatchers("/api/housing/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/housing/**").hasRole("STUDENT")
                         .requestMatchers("/api/news", "/api/news/**", "/api/users", "/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())

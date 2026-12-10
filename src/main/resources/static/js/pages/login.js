@@ -69,6 +69,7 @@ export function renderLogin(container) {
                             Войти в систему
                         </button>
                     </form>
+                    <a class="d-block text-center mt-3" href="#/register">Зарегистрироваться по почте</a>
                 </div>
 
                 <div class="text-center mt-4">

@@ -20,3 +20,28 @@ CREATE TABLE IF NOT EXISTS announcements (
 );
 
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS updated_at timestamptz(6);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS registration_links (
+    email varchar(255) PRIMARY KEY,
+    digest char(64) UNIQUE NOT NULL,
+    issued_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS residency (
+    user_id bigint PRIMARY KEY REFERENCES users(user_id),
+    accepted boolean NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS housing_bills (
+    id uuid PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES residency(user_id),
+    period date NOT NULL,
+    kopecks bigint NOT NULL CHECK (kopecks BETWEEN 1 AND 999999999999),
+    bank_id uuid UNIQUE,
+    form_url text,
+    state varchar(12) NOT NULL DEFAULT 'OPEN',
+    UNIQUE(user_id, period)
+);
+CREATE TABLE IF NOT EXISTS registration_mail_quota (
+    day date PRIMARY KEY,
+    sent integer NOT NULL
+);

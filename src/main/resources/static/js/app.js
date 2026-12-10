@@ -6,6 +6,16 @@ import { renderLogin } from './pages/login.js';
 import { renderNews } from './pages/news.js';
 import { renderOffer } from './pages/offer.js'
 
+import { renderRegistration, renderConfirmation, renderHousing } from './pages/housing.js';
+
+register('/register', renderRegistration);
+register('/confirm', renderConfirmation);
+register('/housing', renderHousing, { auth: true });
+const returnedBill = new URLSearchParams(location.search).get('bill');
+if (returnedBill && /^[a-f0-9-]{36}$/i.test(returnedBill)) {
+    history.replaceState(null, '', '/#/housing?bill=' + returnedBill);
+}
+
 // Регистрация маршрутов
 register('/home', renderHome);
 register('/rules', renderRules);
@@ -35,6 +45,7 @@ export function renderNavbar() {
         <li class="nav-item"><a class="nav-link" href="#/home">Главная</a></li>
         <li class="nav-item"><a class="nav-link" href="#/news">Объявления</a></li>
         <li class="nav-item"><a class="nav-link" href="#/rules">Правила</a></li>
+        ${user ? '<li class="nav-item"><a class="nav-link" href="#/housing">Проживание</a></li>' : ''}
     `;
 
     authBox.innerHTML = ''; // Очищаем блок безопасно
