@@ -1,5 +1,9 @@
 package superchack.service;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import java.sql.SQLException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,9 +41,6 @@ public class UserService {
 
     @Transactional
     public UserResponse create(UserRequest request) {
-            if (userRepository.existsByEmail(request.email())) {
-                throw new RuntimeException("Email уже создан: "+request.email());
-            }
         Users user = new Users();
         user.setEmail(request.email());
         user.setPassword(passwordEncoder.encode(request.password()));
@@ -47,8 +48,15 @@ public class UserService {
         user.setIsActive(true);
         user.setCreateAt(LocalDateTime.now());
 
-        Users saved = userRepository.save(user);
-        return toResponse(saved);
+        try {
+            return toResponse(userRepository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Адрес уже зарегистрирован", ex);
+            }
+            throw ex;
+        }
     }
 
 }

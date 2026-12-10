@@ -46,8 +46,7 @@ export function alert(type, message, dismissible = true) {
 export function emptyState(message, actionHtml = '') {
     return `
         <div class="card p-5 text-center my-2">
-            <div class="fs-1 mb-2 opacity-50">📭</div>
-            <p class="text-muted-sm mb-3">${escapeHtml(message)}</p>
+            <p class="text-muted-sm mb-0">${escapeHtml(message)}</p>
             ${actionHtml ? `<div>${actionHtml}</div>` : ''}
         </div>
     `;

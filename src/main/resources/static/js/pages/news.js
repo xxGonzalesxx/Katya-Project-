@@ -11,8 +11,8 @@ export function renderNews(container) {
     container.innerHTML = `
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
             <div>
-                <h2 class="page-title mb-1">Новости общежития</h2>
-                <p class="text-muted-sm mb-0">Важные объявления, графики работ и события кампуса</p>
+                <h1 class="page-title mb-1">Объявления</h1>
+
             </div>
             
             <div class="d-flex gap-2">
@@ -20,9 +20,9 @@ export function renderNews(container) {
                     type="search" 
                     id="news-search" 
                     class="form-control" 
-                    placeholder="Поиск по новостям..." 
+                    placeholder="Найти объявление"
                     aria-label="Поиск по новостям"
-                    style="min-width: 220px;"
+                    style="min-width: 0;"
                 >
                 ${isAdmin ? `
                     <button class="btn btn-primary text-nowrap fw-medium" data-bs-toggle="modal" data-bs-target="#createNewsModal">
@@ -48,7 +48,7 @@ export function renderNews(container) {
             const res = await api.get('/news', { signal: controller.signal });
             // Поддержка ответа как в виде массива, так и в виде объекта { items / data }
             allNews = Array.isArray(res) ? res : (res?.items || res?.data || []);
-            renderList(allNews);
+            applyFilter();
         } catch (err) {
             if (err.name === 'AbortError') return;
             listEl.innerHTML = emptyState('Не удалось загрузить новости. Попробуйте обновить страницу.');
@@ -83,18 +83,19 @@ export function renderNews(container) {
                         <div class="col-12" data-news-id="${escapeHtml(id)}">
                             <article class="card p-3 p-md-4">
                                 <div class="card-body">
-                                    <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+                                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start gap-3 mb-2">
                                         <h5 class="card-title fw-bold mb-0">${escapeHtml(item.title)}</h5>
-                                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
                                             ${dateStr ? `<span class="badge bg-light text-secondary border fw-normal">${escapeHtml(dateStr)}</span>` : ''}
                                             ${isAdmin && id ? `
+                                                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#createNewsModal" data-edit-id="${escapeHtml(id)}">Изменить</button>
                                                 <button 
                                                     class="btn btn-outline-danger btn-sm border-0 px-2 delete-news-btn" 
                                                     data-id="${escapeHtml(id)}" 
                                                     title="Удалить новость"
                                                     aria-label="Удалить новость"
                                                 >
-                                                    🗑️
+                                                    Удалить
                                                 </button>
                                             ` : ''}
                                         </div>
@@ -110,7 +111,7 @@ export function renderNews(container) {
     }
 
     // 4. Живой поиск по загруженным новостям
-    searchInput.addEventListener('input', () => {
+    function applyFilter() {
         const q = searchInput.value.trim().toLowerCase();
         if (!q) {
             renderList(allNews);
@@ -122,11 +123,12 @@ export function renderNews(container) {
             return title.includes(q) || body.includes(q);
         });
         renderList(filtered);
-    });
+    }
+    searchInput.addEventListener('input', applyFilter);
 
     // 5. Логика создания и удаления новости (только для админа/коменданта)
     if (isAdmin) {
-        setupAdminActions(container, alertEl, () => loadNews());
+        setupAdminActions(container, alertEl, loadNews, id => allNews.find(item => String(item.id) === id), controller.signal);
     }
 
     loadNews();
@@ -152,11 +154,11 @@ function renderCreateModal() {
                             <div id="modal-news-alert"></div>
                             <div class="mb-3">
                                 <label for="news-title" class="form-label">Заголовок</label>
-                                <input type="text" class="form-control" id="news-title" placeholder="Например: Отключение горячей воды" required>
+                                <input type="text" class="form-control" id="news-title" maxlength="120" placeholder="Например: Отключение горячей воды" required>
                             </div>
                             <div class="mb-2">
                                 <label for="news-content" class="form-label">Текст объявления</label>
-                                <textarea class="form-control" id="news-content" rows="4" placeholder="Подробности для жильцов..." required></textarea>
+                                <textarea class="form-control" id="news-content" maxlength="4000" rows="4" placeholder="Подробности для жильцов..." required></textarea>
                             </div>
                         </div>
                         <div class="modal-footer border-top-0 pt-0">
@@ -173,11 +175,22 @@ function renderCreateModal() {
 /**
  * Обработчики создания и удаления новостей
  */
-function setupAdminActions(container, alertEl, onSuccess) {
+function setupAdminActions(container, alertEl, onSuccess, findNews, signal) {
     const form = document.getElementById('create-news-form');
     const modalEl = document.getElementById('createNewsModal');
     const submitBtn = document.getElementById('submit-news-btn');
     const modalAlert = document.getElementById('modal-news-alert');
+
+    let editingId = null;
+    modalEl.addEventListener('show.bs.modal', event => {
+        editingId = event.relatedTarget?.dataset.editId;
+        const item = editingId ? findNews(editingId) : null;
+        form.querySelector('#news-title').value = item?.title ?? '';
+        form.querySelector('#news-content').value = item?.content ?? '';
+        modalAlert.innerHTML = '';
+        modalEl.querySelector('.modal-title').textContent = editingId ? 'Изменить объявление' : 'Новая публикация';
+        submitBtn.textContent = editingId ? 'Сохранить' : 'Опубликовать';
+    });
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -192,19 +205,20 @@ function setupAdminActions(container, alertEl, onSuccess) {
         }
 
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Публикуем...';
+        submitBtn.textContent = 'Сохраняем…';
 
         try {
-            await api.post('/news', { title, content });
+            if (editingId) await api.put(`/news/${editingId}`, { title, content });
+            else await api.post('/news', { title, content });
             form.reset();
             bootstrap.Modal.getInstance(modalEl)?.hide();
-            alertEl.innerHTML = alert('success', 'Новость успешно опубликована');
+            alertEl.innerHTML = alert('success', editingId ? 'Изменения сохранены' : 'Объявление опубликовано');
             await onSuccess();
         } catch (err) {
             modalAlert.innerHTML = alert('danger', err.message);
         } finally {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Опубликовать';
+            submitBtn.textContent = editingId ? 'Сохранить' : 'Опубликовать';
         }
     });
 
@@ -225,5 +239,5 @@ function setupAdminActions(container, alertEl, onSuccess) {
             alertEl.innerHTML = alert('danger', err.message);
             delBtn.disabled = false;
         }
-    });
+    }, { signal });
 }

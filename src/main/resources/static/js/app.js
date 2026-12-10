@@ -12,7 +12,7 @@ register('/rules', renderRules);
 register('/login', renderLogin);
 register('/news', renderNews);
 
-// Инициализация интерфейса
+await auth.refresh().catch(() => {});
 renderNavbar();
 setupMobileMenuAutoClose();
 window.addEventListener('hashchange', updateActiveNavLink);
@@ -33,7 +33,7 @@ export function renderNavbar() {
 
     links.innerHTML = `
         <li class="nav-item"><a class="nav-link" href="#/home">Главная</a></li>
-        <li class="nav-item"><a class="nav-link" href="#/news">Новости</a></li>
+        <li class="nav-item"><a class="nav-link" href="#/news">Объявления</a></li>
         <li class="nav-item"><a class="nav-link" href="#/rules">Правила</a></li>
     `;
 
@@ -41,14 +41,14 @@ export function renderNavbar() {
 
     if (user) {
         const emailBadge = document.createElement('span');
-        emailBadge.className = 'text-light-emphasis small me-2';
+        emailBadge.className = 'text-light small me-2';
         emailBadge.textContent = user.email; // Защита от XSS
 
         const logoutBtn = document.createElement('button');
         logoutBtn.className = 'btn btn-outline-light btn-sm';
         logoutBtn.textContent = 'Выйти';
-        logoutBtn.addEventListener('click', () => {
-            auth.logout();
+        logoutBtn.addEventListener('click', async () => {
+            try { await auth.logout(); } catch (error) { window.alert(error.message); return; }
             renderNavbar(); // Перерисовываем шапку без перезагрузки страницы
             location.hash = '#/home';
         });

@@ -1,4 +1,3 @@
-import { api } from '../api.js';
 import { auth } from '../auth.js';
 import { alert } from '../ui.js';
 import { renderNavbar } from '../app.js';
@@ -118,18 +117,7 @@ export function renderLogin(container) {
         `;
 
         try {
-            // Отправляем запрос на бэкенд (ожидаем { token, user })
-            const res = await api.post('/auth/login', { email, password });
-
-            // Сохраняем сессию (поддержка разных форматов ответа бэкенда)
-            const token = res.token || res.accessToken;
-            const user = res.user || { email, role: res.role || 'STUDENT' };
-
-            if (!token) {
-                throw new Error('Сервер не вернул токен авторизации');
-            }
-
-            auth.login(token, user);
+            await auth.login(email, password);
             renderNavbar(); // Мгновенно обновляем шапку без перезагрузки страницы
             location.hash = '#/home';
         } catch (err) {
