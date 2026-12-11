@@ -7,7 +7,7 @@ for attempt in {1..30}; do
     sleep 1
 done
 docker compose exec -T postgres pg_isready -q -U postgres -d katya
-if [[ -t 0 && -n ${MAIL_USERNAME:-} && -z ${MAIL_PASSWORD:-} ]]; then
+if [[ -t 0 && -n ${SPRING_MAIL_USERNAME:-} && -z ${SPRING_MAIL_PASSWORD:-} ]]; then
     read -rs -p 'Пароль приложения Gmail (Enter для запуска без почты): ' MAIL_PASSWORD
     echo
     export MAIL_PASSWORD
