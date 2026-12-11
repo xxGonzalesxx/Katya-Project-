@@ -53,7 +53,7 @@ function navigate() {
         return;
     }
 
-    if (route.options.admin && !auth.isAdmin()) {
+    if ((route.options.admin && !auth.isAdmin()) || (route.options.student && auth.user?.role !== 'STUDENT')) {
         location.hash = '#/home';
         return;
     }

@@ -50,6 +50,24 @@ async function run(base) {
         await student.getByText('Правила', { exact: true }).click();
         await student.getByRole('heading', { name: /Правила проживания/ }).waitFor();
 
+        await student.getByRole('button', { name: 'Открыть меню' }).click();
+        await student.getByRole('link', { name: 'Оплата', exact: true }).click();
+        await student.getByText('Начисления появятся после принятия приглашения и назначения платы.').waitFor();
+        const exampleRequests = [];
+        const record = request => exampleRequests.push(request.url());
+        student.on('request', record);
+        await student.getByRole('button', { name: 'Показать оплату' }).click();
+        await student.getByRole('button', { name: 'Отмена' }).click();
+        await student.getByRole('button', { name: 'Показать оплату' }).click();
+        await student.getByRole('button', { name: 'Подтвердить учебную оплату' }).click();
+        await student.getByRole('heading', { name: 'Учебная оплата завершена' }).waitFor();
+        assert.ok(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await student.getByRole('button', { name: 'Начать заново' }).click();
+        await student.getByRole('heading', { name: 'Учебный счёт' }).waitFor();
+        student.off('request', record);
+        assert.deepEqual(exampleRequests, []);
+        assert.equal(await admin.getByRole('link', { name: 'Оплата', exact: true }).count(), 0);
+
         admin.once('dialog', dialog => dialog.accept());
         await article.getByText('Удалить').click();
         await article.waitFor({ state: 'detached' });

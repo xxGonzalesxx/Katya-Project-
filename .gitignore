@@ -38,16 +38,3 @@ build/
 ### Mac OS ###
 .DS_Store
 __pycache__/
-
-Перед запуском.
-read -rs -p 'Пароль администратора: ' DEMO_ADMIN_PASSWORD; echo
-read -rs -p 'Пароль студента: ' DEMO_STUDENT_PASSWORD; echo
-export DEMO_ADMIN_PASSWORD DEMO_STUDENT_PASSWORD
-echo ${#DEMO_ADMIN_PASSWORD} ${#DEMO_STUDENT_PASSWORD}
-
-Оба числа должны быть от 8 до 20. Пароли должны различаться, например Admin2026x и Student2026x, любые свои. Дальше:
-
-bash
-mvn spring-boot:run -Dspring-boot.run.profiles=demo
-
-После Started Main в логе должны появиться два insert into users. Потом открывайте http://localhost:8080 и входите под admin@dormhub.test или student@dormhub.test.

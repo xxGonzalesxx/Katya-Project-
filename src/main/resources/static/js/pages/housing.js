@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { auth } from '../auth.js';
-import { escapeHtml, alert } from '../ui.js';
+import { alert } from '../ui.js';
 
 function field(label, name, type, attrs = '') {
     return `<label class="form-label d-block">${label}<input class="form-control" name="${name}" type="${type}" required ${attrs}></label>`;
@@ -66,51 +66,32 @@ export function renderHousing(container, params) {
         });
         return;
     }
-    const labels = {OPEN:'К оплате', PENDING:'Ожидает оплаты', PAID:'Оплачено', CLOSED:'Заказ закрыт'};
-    const money = new Intl.NumberFormat('ru-RU', {style:'currency', currency:'RUB'});
+    if (params.bill && /^[a-f0-9-]{36}$/i.test(params.bill)) {
+        location.replace('#/payment?bill=' + params.bill);
+        return;
+    }
     async function load() {
-        const {residency, bills} = await api.get('/housing');
+        const {residency} = await api.get('/housing');
         section.innerHTML = '<h1>Проживание</h1><div role="status"></div>';
-        if (residency === 'NONE') {
-            section.insertAdjacentHTML('beforeend', '<p>Здесь появится приглашение от администрации общежития.</p>');
-        } else if (residency === 'INVITED') {
-            section.insertAdjacentHTML('beforeend', '<button class="btn btn-primary" data-action="accept">Принять приглашение жильца</button>');
+        if (residency === 'INVITED') {
+            section.insertAdjacentHTML('beforeend', '<button class="btn btn-primary">Принять приглашение жильца</button>');
+            section.querySelector('button').onclick = async event => {
+                const button = event.currentTarget;
+                button.disabled = true;
+                try {
+                    await api.post('/housing/accept');
+                    await load();
+                } catch (error) {
+                    section.querySelector('[role=status]').textContent = error.message;
+                    button.disabled = false;
+                }
+            };
         } else {
-            section.insertAdjacentHTML('beforeend', '<h2 class="h4">Начисления</h2>' + (bills.length ? bills.map(b => `
-                <article class="card p-3 mb-3" data-id="${escapeHtml(b.id)}">
-                    <h3 class="h5">Проживание за ${escapeHtml(b.period)}</h3>
-                    <p>${money.format(b.kopecks / 100)} · ${escapeHtml(labels[b.state])}</p>
-                    <div class="d-flex flex-wrap gap-2">
-                    ${['OPEN','PENDING'].includes(b.state) ? '<button class="btn btn-primary" data-action="checkout">Оплатить в тестовом Сбере</button>' : ''}
-                    <button class="btn btn-outline-secondary" data-action="refresh">Проверить статус</button></div>
-                </article>`).join('') : '<p>Начислений пока нет.</p>'));
+            const message = residency === 'ACCEPTED' ? 'Приглашение принято.' :
+                'Здесь появится приглашение от администрации общежития.';
+            section.insertAdjacentHTML('beforeend', `<p>${message}</p>`);
         }
+        section.insertAdjacentHTML('beforeend', '<p class="mt-3"><a href="#/payment">Перейти к оплате проживания →</a></p>');
     }
-    function failure(error) {
-        const output = section.querySelector('[role=status]') ?? section;
-        output.innerHTML = alert('danger', error.message);
-    }
-    section.addEventListener('click', async event => {
-        const button = event.target.closest('button[data-action]');
-        if (!button) return;
-        button.disabled = true;
-        const id = button.closest('[data-id]')?.dataset.id;
-        try {
-            if (button.dataset.action === 'checkout') {
-                const payment = await api.post(`/housing/${id}/checkout`);
-                location.assign(payment.url);
-            } else {
-                await api.post(id ? `/housing/${id}/refresh` : '/housing/accept');
-                await load();
-            }
-        } catch (error) { failure(error); } finally { button.disabled = false; }
-    });
-    async function open() {
-        await load();
-        if (params.bill && /^[a-f0-9-]{36}$/i.test(params.bill)) {
-            await api.post(`/housing/${params.bill}/refresh`);
-            await load();
-        }
-    }
-    open().catch(failure);
+    load().catch(error => { section.innerHTML = alert('danger', error.message); });
 }

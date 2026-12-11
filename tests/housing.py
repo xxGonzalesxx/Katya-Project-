@@ -75,6 +75,9 @@ def run():
             stack.callback(service.shutdown)
         env = dict(os.environ, DEMO_ADMIN_PASSWORD=secrets.token_urlsafe(16),
                    DEMO_STUDENT_PASSWORD=secrets.token_urlsafe(16),
+                   SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH='false',
+                   SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE='false',
+                   SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED='false',
                    SPRING_MAIL_HOST='127.0.0.1', SPRING_MAIL_PORT=str(mail.server_address[1]),
                    DORMHUB_MAIL_FROM='dormhub@example.test', DORMHUB_SBER_USER='test',
                    DORMHUB_SBER_PASSWORD='test',
@@ -97,6 +100,9 @@ def run():
         student.call('POST', '/auth/login', 204, credentials)
         charge = dict(address, period='2026-12', kopecks=bank.amount)
         admin.call('POST', '/housing/admin/invitations', 204, address)
+        check.assertIn('пригласили', mail.messages.get(timeout=5))
+        admin.call('POST', '/housing/admin/invitations', 204, address)
+        check.assertTrue(mail.messages.empty())
         admin.call('POST', '/housing/admin/bills', 409, charge)
         student.call('POST', '/housing/accept', 204)
         admin.call('POST', '/housing/admin/bills', 204, charge)

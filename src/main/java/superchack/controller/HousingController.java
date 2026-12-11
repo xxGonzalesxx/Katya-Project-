@@ -37,10 +37,15 @@ public class HousingController {
         int count = db.update("""
                 insert into residency(user_id) select user_id from users
                 where email=? and email_verified and is_active and role='STUDENT'
-                on conflict(user_id) do update set user_id=excluded.user_id
+                on conflict(user_id) do nothing
                 """, email);
-        if (count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        mail.sendInvite(email);
+        if (count == 1) {
+            mail.sendInvite(email);
+        } else if (!Boolean.TRUE.equals(db.queryForObject("""
+                select exists(select 1 from residency join users using(user_id) where email=?)
+                """, Boolean.class, email))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     @PostMapping("/accept")

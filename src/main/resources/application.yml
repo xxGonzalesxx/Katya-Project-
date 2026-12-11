@@ -14,9 +14,12 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
 
 app:
   base-url: ${APP_BASE_URL:http://localhost:8080}
+dormhub:
+  public-url: ${app.base-url}

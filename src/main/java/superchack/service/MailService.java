@@ -14,8 +14,8 @@ public class MailService {
     private final String baseUrl;
 
     public MailService(JavaMailSender sender,
-                       @Value("${spring.mail.username:}") String from,
-                       @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+                       @Value("${dormhub.mail-from:${spring.mail.username:}}") String from,
+                       @Value("${dormhub.public-url}") String baseUrl) {
         this.sender = sender;
         this.from = from;
         this.baseUrl = baseUrl;
@@ -31,8 +31,8 @@ public class MailService {
             m.setText("Здравствуйте!\n\nВас пригласили на проживание в общежитии. "
                     + "Войдите в личный кабинет и подтвердите приглашение:\n" + baseUrl);
             sender.send(m);
-        } catch (Exception e) {
-            log.warn("Не удалось отправить приглашение на {}: {}", to, e.getMessage());
+        } catch (org.springframework.mail.MailException e) {
+            log.warn("SMTP не принял уведомление о приглашении ({})", e.getClass().getSimpleName());
         }
     }
 }

@@ -8,12 +8,15 @@ import { renderOffer } from './pages/offer.js'
 
 import { renderRegistration, renderConfirmation, renderHousing } from './pages/housing.js';
 
+import { renderPayments } from './pages/payments.js';
+
+register('/payment', renderPayments, { auth: true, student: true });
 register('/register', renderRegistration);
 register('/confirm', renderConfirmation);
 register('/housing', renderHousing, { auth: true });
 const returnedBill = new URLSearchParams(location.search).get('bill');
 if (returnedBill && /^[a-f0-9-]{36}$/i.test(returnedBill)) {
-    history.replaceState(null, '', '/#/housing?bill=' + returnedBill);
+    history.replaceState(null, '', '/#/payment?bill=' + returnedBill);
 }
 
 // Регистрация маршрутов
@@ -45,6 +48,7 @@ export function renderNavbar() {
         <li class="nav-item"><a class="nav-link" href="#/home">Главная</a></li>
         <li class="nav-item"><a class="nav-link" href="#/news">Объявления</a></li>
         <li class="nav-item"><a class="nav-link" href="#/rules">Правила</a></li>
+        ${user?.role === 'STUDENT' ? '<li class="nav-item"><a class="nav-link" href="#/payment">Оплата</a></li>' : ''}
         ${user ? '<li class="nav-item"><a class="nav-link" href="#/housing">Проживание</a></li>' : ''}
     `;
 

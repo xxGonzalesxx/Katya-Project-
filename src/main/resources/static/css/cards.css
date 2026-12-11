@@ -4,3 +4,12 @@
     background-color: #fffefa;
     overflow-wrap: anywhere;
 }
+
+.payment-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(17rem, 2fr); gap: 2rem; align-items: start; margin-block: 1.5rem; }
+.payment-layout h2 { font: 1.65rem Georgia, serif; }
+.payment-example { background: #e8ecdf; border-top: 4px solid var(--brand); padding: 1.5rem; }
+.payment-slip { background: #fffefa; border: 1px solid var(--rule); padding: 1.25rem; margin-bottom: 1rem; }
+.payment-slip strong { font: bold 2rem Georgia, serif; }
+.payment-slip-foot { border-top: 1px dashed var(--rule); margin-top: .75rem; padding-top: .75rem; }
+.payment-check { float: right; border-radius: 50%; background: var(--brand); color: white; padding: .2rem .65rem; }
+@media (max-width: 720px) { .payment-layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }

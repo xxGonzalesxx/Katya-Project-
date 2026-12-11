@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import subprocess
 import tempfile
 import time
@@ -76,9 +75,17 @@ def server(database, env):
                     base = 'http://127.0.0.1:' + port[1]
                     # DemoAccounts runs after the startup message; wait for its transaction.
                     try:
-                        Client(base).login('admin', env)
+                        if env.get('DEMO_ADMIN_PASSWORD'):
+                            Client(base).login('admin', env)
+                        else:
+                            folder = Path(env['DEMO_CREDENTIALS_DIR'])
+                            for role in ('admin', 'student'):
+                                password_file = folder / (role + '.password')
+                                check.assertEqual(password_file.stat().st_mode & 0o777, 0o600)
+                                Client(base).login(role, {'DEMO_' + role.upper() + '_PASSWORD':
+                                                         password_file.read_text().strip()})
                         break
-                    except (AssertionError, URLError):
+                    except (AssertionError, FileNotFoundError, URLError):
                         pass
                 time.sleep(.25)
             else:
@@ -93,20 +100,24 @@ def server(database, env):
                 process.wait()
 
 
-def run(browser):
+def run(browser, credentials_dir):
     if not JAR.is_file():
         raise SystemExit('Сначала выполните mvn package.')
     database = 'dormhub_it_' + uuid4().hex
-    env = dict(os.environ, DEMO_ADMIN_PASSWORD=secrets.token_urlsafe(24),
-               DEMO_STUDENT_PASSWORD=secrets.token_urlsafe(24))
+    env = dict(os.environ, DEMO_ADMIN_PASSWORD='', DEMO_STUDENT_PASSWORD='',
+               DEMO_CREDENTIALS_DIR=credentials_dir)
     subprocess.run(DOCKER + ['createdb', '-U', 'postgres', database], cwd=ROOT, check=True)
     try:
         with server(database, env) as base:
             admin, student = Client(base), Client(base)
             check.assertEqual(admin.call('GET', '/news', 200), [])
             admin.call('GET', '/auth/me', 401)
-            admin.login('admin', env)
-            student.login('student', env)
+            credentials = {f'DEMO_{role.upper()}_PASSWORD':
+                           (Path(credentials_dir) / (role + '.password')).read_text().strip()
+                           for role in ('admin', 'student')}
+            check.assertNotEqual(*credentials.values())
+            admin.login('admin', credentials)
+            student.login('student', credentials)
             data = {'title': ' Собрание этажа ', 'content': 'В 18:00 у вахты'}
             row = admin.call('POST', '/news', 201, data)
             check.assertEqual(row['title'], data['title'].strip())
@@ -124,7 +135,7 @@ def run(browser):
         with server(database, env) as base:
             admin = Client(base)
             check.assertEqual(admin.call('GET', '/news', 200), [updated])
-            admin.login('admin', env)
+            admin.login('admin', credentials)
             admin.call('DELETE', path, 204)
             admin.call('DELETE', path, 404)
             check.assertEqual(admin.call('GET', '/news', 200), [])
@@ -132,7 +143,7 @@ def run(browser):
             admin.call('GET', '/auth/me', 401)
             print('PASS: повторный запуск, чтение из PostgreSQL, удаление и выход', flush=True)
             if browser:
-                subprocess.run(['node', str(ROOT / 'tests/offline.cjs'), base], env=env, check=True)
+                subprocess.run(['node', str(ROOT / 'tests/offline.cjs'), base], env=env | credentials, check=True)
     finally:
         subprocess.run(DOCKER + ['dropdb', '-U', 'postgres', database], cwd=ROOT, check=True)
 
@@ -140,4 +151,5 @@ def run(browser):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', action='store_true', help='also run the offline Chromium scenario')
-    run(parser.parse_args().browser)
+    with tempfile.TemporaryDirectory() as credentials_dir:
+        run(parser.parse_args().browser, credentials_dir)
