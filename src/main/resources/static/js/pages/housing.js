@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { renderLedger } from './ledger.js';
 import { auth } from '../auth.js';
 import { alert } from '../ui.js';
 
@@ -51,10 +52,12 @@ export function renderHousing(container, params) {
     const section = document.createElement('section');
     container.replaceChildren(section);
     if (auth.isAdmin()) {
-        section.innerHTML = '<h1>Проживание</h1>' +
+        section.innerHTML = '<h1>Проживание</h1><div class="housing-actions">' +
             form('Пригласить жильца', emailField, 'Пригласить') +
             form('Начислить плату за месяц', emailField + field('Месяц', 'period', 'month') +
-                field('Сумма, ₽', 'amount', 'number', 'min="0.01" max="9999999999.99" step="0.01"'), 'Начислить');
+                field('Сумма, ₽', 'amount', 'number', 'min="0.01" max="9999999999.99" step="0.01"'), 'Начислить') +
+            '</div><section class="ledger"></section>';
+        const reload = renderLedger(section.querySelector('.ledger'));
         const [invite, bill] = section.querySelectorAll('form');
         onSubmit(invite, async data => {
             await api.post('/housing/admin/invitations', data);
@@ -62,6 +65,7 @@ export function renderHousing(container, params) {
         });
         onSubmit(bill, async ({email, period, amount}) => {
             await api.post('/housing/admin/bills', {email, period, kopecks: Math.round(Number(amount) * 100)});
+            reload();
             return 'Начисление появилось у жильца.';
         });
         return;

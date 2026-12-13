@@ -48,10 +48,14 @@ class Gateway(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if self.path == '/ecomm/gw/partner/api/v1/register.do':
             self.server.orders.append(body)
+            if self.server.fail_once:
+                self.server.fail_once = False
+                self.send_error(503)
+                return
             reply = {'orderId': self.server.bank_id,
                      'formUrl': 'https://ecomtest.sberbank.ru/pp/pay_ru?orderId=' + self.server.bank_id}
         elif self.path == '/ecomm/gw/partner/api/v1/getOrderStatusExtended.do':
-            order = self.server.orders[0]
+            order = self.server.orders[-1]
             reply = dict(orderNumber=order['orderNumber'], currency='643', amount=self.server.amount,
                          orderStatus=2, errorCode='0')
         else:
@@ -69,6 +73,7 @@ def run():
         mail = stack.enter_context(ThreadingTCPServer(('127.0.0.1', 0), Mailbox))
         mail.messages = Queue()
         bank = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Gateway))
+        bank.fail_once = False
         bank.orders, bank.bank_id, bank.amount = [], str(uuid4()), 123450
         for service in (mail, bank):
             Thread(target=service.serve_forever, daemon=True).start()
@@ -121,6 +126,42 @@ def run():
         student.call('POST', path + '/refresh', 204)
         check.assertEqual(student.call('GET', '/housing', 200)['bills'][0]['state'], 'PAID')
         student.call('POST', path + '/checkout', 409)
+        ledger = '/housing/admin/bills'
+        student.call('GET', ledger, 403)
+        Client(base).call('GET', ledger, 401)
+        admin.call('GET', ledger + '?state=INVALID', 400)
+        admin.call('GET', ledger + '?page=-1', 400)
+        more = {'email': 'second@example.test'}
+        second = Client(base)
+        second.call('POST', '/registration', 204, more)
+        token = re.search(r'token=([\w-]{43})', mail.messages.get(timeout=5))[1]
+        second.call('POST', '/registration/confirm', 204, dict(token=token,password=password))
+        second.call('POST', '/auth/login', 204, dict(more,password=password))
+        admin.call('POST', '/housing/admin/invitations', 204, more)
+        second.call('POST','/housing/accept',204)
+        admin.call('POST', ledger, 204, dict(more,period='2026-11',kopecks=501))
+        admin.call('POST', ledger, 204, dict(more,period='2026-12',kopecks=bank.amount))
+        all_bills = admin.call('GET', ledger, 200)
+        check.assertEqual((all_bills['count'], all_bills['total'],all_bills['paid'],all_bills['outstanding']),
+                          (3,247401,123450,123951))
+        check.assertEqual(admin.call('GET',ledger+'?period=2026-11',200)['total'],501)
+        check.assertEqual(admin.call('GET',ledger+'?state=OPEN&email=SeCoNd&period=2026-12',200)['count'],1)
+        check.assertEqual(admin.call('GET',ledger+'?email=%25',200)['count'],0)
+        check.assertEqual(admin.call('GET',ledger+'?page=1',200)['total'],247401)
+        bill = second.call('GET','/housing',200)['bills'][0]
+        path = '/housing/' + bill['id']
+        bank.fail_once = True
+        second.call('POST',path+'/checkout',502)
+        second.call('POST',path+'/checkout',409)
+        check.assertEqual(len(bank.orders),2)
+        second.call('POST',path+'/refresh',204)
+        check.assertEqual(admin.call('GET',ledger+'?state=PAID',200)['count'],2)
+        check.assertEqual(admin.call('GET',ledger,200)['outstanding'],501)
+        for year in range(2001,2021):
+            admin.call('POST',ledger,204,dict(more,period=f'{year}-01',kopecks=1))
+        page = admin.call('GET',ledger+'?page=1',200)
+        check.assertEqual((len(page['rows']),page['count'],page['outstanding']),(3,23,521))
+        print('PASS: реестр, фильтры, права, две страницы, потеря ответа и сверка по номеру заказа')
         print('PASS: SMTP, одноразовое подтверждение, приглашение, начисление, изоляция жильцов, повтор оплаты и сверка суммы.')
 
 

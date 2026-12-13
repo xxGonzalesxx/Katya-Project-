@@ -5,7 +5,6 @@ import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import superchack.service.MailService;
@@ -26,7 +25,7 @@ public class HousingController {
     public record Invite(@Email @NotBlank String email) {}
     public record Charge(@Email @NotBlank String email, @NotNull YearMonth period,
                          @NotNull @Min(1) @Max(999999999999L) Long kopecks) {}
-    public record Bill(UUID id, String period, long kopecks, String state) {}
+    public record Bill(UUID id, String period, long kopecks, String state, boolean canCheckout) {}
     public record Account(String residency, List<Bill> bills) {}
     public record Checkout(String url) {}
 
@@ -75,43 +74,47 @@ public class HousingController {
         if (membership.isEmpty() || !membership.getFirst())
             return new Account(membership.isEmpty() ? "NONE" : "INVITED", List.of());
         var bills = db.query("""
-                select b.id,b.period,b.kopecks,b.state from housing_bills b join users using(user_id)
+                select b.id,b.period,b.kopecks,b.state,b.form_url from housing_bills b join users using(user_id)
                 where email=? order by period desc
                 """, (rs, i) -> new Bill(rs.getObject("id", UUID.class),
                 YearMonth.from(rs.getDate("period").toLocalDate()).toString(), rs.getLong("kopecks"),
-                rs.getString("state")), user.getName());
+                rs.getString("state"),
+                "OPEN".equals(rs.getString("state")) || ("PENDING".equals(rs.getString("state")) && rs.getString("form_url") != null)), user.getName());
         return new Account("ACCEPTED", bills);
     }
 
     private record Payment(long kopecks, UUID bankId, String url, String state) {}
 
-    private Payment locked(UUID id, Principal user) {
+    private Payment paymentFor(UUID id, Principal user) {
         return db.query("""
                 select b.* from housing_bills b join users using(user_id)
-                where b.id=? and email=? for update of b
+                where b.id=? and email=?
                 """, (rs,i) -> new Payment(rs.getLong("kopecks"),rs.getObject("bank_id", UUID.class),
                 rs.getString("form_url"), rs.getString("state")), id,user.getName()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     @PostMapping("/{id}/checkout")
-    @Transactional
     public Checkout checkout(@PathVariable UUID id, Principal user) {
-        Payment payment = locked(id,user);
+        Payment payment = paymentFor(id,user);
         if (List.of("PAID","CLOSED").contains(payment.state())) throw new ResponseStatusException(HttpStatus.CONFLICT);
         if (payment.url() != null) return new Checkout(payment.url());
+        sber.requireConfigured();
+        // Commit the attempt before calling the gateway. A lost response must not trigger a second order.
+        if (db.update("update housing_bills set state='PENDING' where id=? and state='OPEN'", id) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         var order = sber.register(id,payment.kopecks());
-        db.update("update housing_bills set bank_id=?, form_url=?, state='PENDING' where id=?",
+        db.update("update housing_bills set bank_id=?, form_url=? where id=?",
                 order.id(),order.url(),id);
         return new Checkout(order.url());
     }
 
     @PostMapping("/{id}/refresh")
-    @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void refresh(@PathVariable UUID id, Principal user) {
-        Payment payment = locked(id,user);
+        Payment payment = paymentFor(id,user);
+        if (!"PENDING".equals(payment.state())) throw new ResponseStatusException(HttpStatus.CONFLICT);
         String state = sber.status(id,payment.kopecks(),payment.bankId());
-        db.update("update housing_bills set state=? where id=?",state,id);
+        db.update("update housing_bills set state=? where id=? and state='PENDING'",state,id);
     }
 }

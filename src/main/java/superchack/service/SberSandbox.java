@@ -36,6 +36,10 @@ public class SberSandbox {
 
     public record Order(UUID id, String url) {}
 
+    public void requireConfigured() {
+        if (username.isBlank() || password.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     public Order register(UUID bill, long amount) {
         JsonNode response = call("register.do", Map.of("orderNumber", bill.toString(), "amount", amount,
                 "currency", "643", "returnUrl", origin + "/?bill=" + bill, "failUrl", origin + "/?bill=" + bill));
@@ -64,7 +68,7 @@ public class SberSandbox {
     }
 
     private JsonNode call(String method, Map<String,Object> fields) {
-        if (username.isBlank() || password.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        requireConfigured();
         var body = new HashMap<>(fields);
         body.put("userName", username);
         body.put("password", password);

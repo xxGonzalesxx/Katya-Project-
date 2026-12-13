@@ -10,6 +10,7 @@ import org.springframework.mail.*;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,16 +22,18 @@ import java.util.*;
 @RequestMapping("/api/registration")
 public class RegistrationController {
     private final JdbcTemplate db;
+    private final TransactionTemplate transactions;
     private final ObjectProvider<JavaMailSender> smtp;
     private final PasswordEncoder passwords;
     private final String origin;
     private final String from;
     private final SecureRandom random = new SecureRandom();
 
-    public RegistrationController(JdbcTemplate db, ObjectProvider<JavaMailSender> smtp, PasswordEncoder passwords,
+    public RegistrationController(TransactionTemplate transactions, JdbcTemplate db, ObjectProvider<JavaMailSender> smtp, PasswordEncoder passwords,
             @Value("${dormhub.public-url:http://localhost:8080}") String origin,
             @Value("${dormhub.mail-from:${spring.mail.username:}}") String from) {
         this.db = db;
+        this.transactions = transactions;
         this.smtp = smtp;
         this.passwords = passwords;
         this.origin = origin;
@@ -43,30 +46,12 @@ public class RegistrationController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Transactional
     public void request(@Valid @RequestBody Address input) {
         var sender = smtp.getIfAvailable();
         if (sender == null || from.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         String email = input.email().strip().toLowerCase(Locale.ROOT);
-        // Serialize issuance so concurrent requests also respect the demo sender's quota.
-        db.execute("select pg_advisory_xact_lock(17458321)");
-        db.update("delete from registration_links where issued_at < now() - interval '24 hours'");
-        if (Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from users where lower(email)=?)", Boolean.class, email))) return;
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        int issued = db.update("""
-                insert into registration_links(email,digest) values (?,?)
-                on conflict(email) do update set digest=excluded.digest, issued_at=now()
-                where registration_links.issued_at < now() - interval '5 minutes'
-                """, email, digest(token));
-        if (issued == 0) return;
-        db.update("delete from registration_mail_quota where day < current_date");
-        if (db.update("""
-                insert into registration_mail_quota values(current_date,1)
-                on conflict(day) do update set sent=registration_mail_quota.sent+1
-                where registration_mail_quota.sent < 100
-                """) == 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        String token = transactions.execute(tx -> reserve(email));
+        if (token == null) return;
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
@@ -76,8 +61,32 @@ public class RegistrationController {
         try {
             sender.send(message);
         } catch (MailException error) {
+            db.update("delete from registration_links where email=? and digest=?", email, digest(token));
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
+    }
+
+    private String reserve(String email) {
+        // Serialize issuance so concurrent requests also respect the demo sender's quota.
+        db.execute("select pg_advisory_xact_lock(17458321)");
+        db.update("delete from registration_links where issued_at < now() - interval '24 hours'");
+        if (Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from users where lower(email)=?)", Boolean.class, email))) return null;
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        int issued = db.update("""
+                insert into registration_links(email,digest) values (?,?)
+                on conflict(email) do update set digest=excluded.digest, issued_at=now()
+                where registration_links.issued_at < now() - interval '5 minutes'
+                """, email, digest(token));
+        if (issued == 0) return null;
+        db.update("delete from registration_mail_quota where day < current_date");
+        if (db.update("""
+                insert into registration_mail_quota values(current_date,1)
+                on conflict(day) do update set sent=registration_mail_quota.sent+1
+                where registration_mail_quota.sent < 100
+                """) == 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        return token;
     }
 
     @PostMapping("/confirm")

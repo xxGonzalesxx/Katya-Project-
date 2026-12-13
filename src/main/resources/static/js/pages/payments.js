@@ -41,15 +41,18 @@ export function renderPayments(container, params) {
         if (!bills.length) {
             list.innerHTML = residency === 'ACCEPTED' ? '<p>Начислений пока нет.</p>' :
                 '<p>Начисления появятся после принятия приглашения и назначения платы.</p><a href="#/housing">Открыть раздел «Проживание»</a>';
-            return;
+            return [];
         }
         list.innerHTML = bills.map(b => `<article class="card p-3 mb-3" data-id="${escapeHtml(b.id)}">
             <h3 class="h5">Проживание за ${escapeHtml(b.period)}</h3>
             <p>${money.format(b.kopecks / 100)} · ${escapeHtml(labels[b.state])}</p>
             <div class="d-flex flex-wrap gap-2">
-                ${['OPEN','PENDING'].includes(b.state) ? '<button class="btn btn-primary" data-action="checkout">Перейти в тестовый Сбер</button>' : ''}
-                <button class="btn btn-outline-secondary" data-action="refresh">Проверить статус</button>
+                ${b.canCheckout ? '<button class="btn btn-primary" data-action="checkout">Перейти в тестовый Сбер</button>' : ''}
+                ${b.state === 'PENDING' ? '<button class="btn btn-outline-secondary" data-action="refresh">Проверить статус</button>' : ''}
+                ${b.state === 'PENDING' && !b.canCheckout ? '<p>Ссылка не получена. Проверьте статус заказа или обратитесь к администратору.</p>' : ''}
+                ${b.state === 'CLOSED' ? '<p>Для сверки обратитесь к администратору.</p>' : ''}
             </div></article>`).join('');
+        return bills;
     }
     list.onclick = async event => {
         const button = event.target.closest('button[data-action]');
@@ -65,12 +68,15 @@ export function renderPayments(container, params) {
                 await api.post(`/housing/${id}/refresh`);
                 await load();
             }
-        } catch (error) { status.textContent = error.message; }
+        } catch (error) {
+            status.textContent = error.message;
+            await load().catch(() => {});
+        }
         finally { button.disabled = false; }
     };
     async function open() {
-        await load();
-        if (params.bill && /^[a-f0-9-]{36}$/i.test(params.bill)) {
+        const bills = await load();
+        if (params.bill && bills.some(b => b.id === params.bill && b.state === 'PENDING') && /^[a-f0-9-]{36}$/i.test(params.bill)) {
             await api.post(`/housing/${params.bill}/refresh`);
             await load();
         }

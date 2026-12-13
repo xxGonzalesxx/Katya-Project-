@@ -12,7 +12,7 @@ import lombok.Setter;
 public class AdminProfile {
 
     @Id
-    @Column(name="admin_profile")
+    @Column(name="admin_id")
     private Long adminId;
 
     @OneToOne
